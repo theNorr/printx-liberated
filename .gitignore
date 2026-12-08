@@ -1,0 +1,15 @@
+# Evebot's files and anything built from them - never commit these
+*.bin
+*.apk
+*.elf
+*.jks
+*.idsig
+# captures may contain your traffic
+printx_log_*.txt
+printx_*2*_*.bin
+*.pcap
+*.pcapng
+*.etl
+__pycache__/
+*.pyc
+.venv/
