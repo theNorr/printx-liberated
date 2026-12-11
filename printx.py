@@ -140,35 +140,61 @@ class Printer:
         self.hb_on = True
         return name, ver[1:].hex(" ")
 
-    def print_swaths(self, swaths, mono=True):
-        print("-> 5A (ready?)")
+    def print_swaths(self, swaths, mono=True, pass_timeout=120, cancel=None, log=print):
+        """Send swaths one by one. The printer prints each swath while the user sweeps
+        it over the paper and answers 18 when done. `cancel()` is polled between swaths;
+        when it returns True an empty last swath (A3) is sent so the job ends cleanly."""
+        log("-> 5A (ready?)")
         self.cmd(0x5A)
-        self.wait(0x4A, 10)
+        self.wait(0x4A, 10, verbose=False)
         last = len(swaths) - 1
+        mode = 0x01 if mono else 0x00
         for n, data in enumerate(swaths):
+            cancelled = n > 0 and cancel is not None and cancel()
+            if cancelled:
+                data = blank_swath() if mono else bytes(blank_color_swath())
             # A1 = first swath, A2 = following, A3 = last (ends the job, seen in app traffic)
-            first = 0xA1 if n == 0 else (0xA3 if n == last else 0xA2)
-            mode = 0x01 if mono else 0x00
-            print(f"-> swath {n + 1}/{len(swaths)}: {len(data)} bytes")
+            flag = 0xA1 if n == 0 else (0xA3 if (n == last or cancelled) else 0xA2)
+            log(f"-> swath {n + 1}/{len(swaths)}: {len(data)} bytes" + (" (cancel)" if cancelled else ""))
             self.hb_on = False
-            self.cmd(0x54, len(data).to_bytes(4, "big") + bytes([first, mode, 0x00]))
-            self.wait(0x54, 10)
+            self.cmd(0x54, len(data).to_bytes(4, "big") + bytes([flag, mode, 0x00]))
+            self.wait(0x54, 10, verbose=False)
             t = time.time()
             self.send(data)
-            self.wait(0x14, 60)
-            print(f"   sent in {time.time() - t:.1f}s, waiting for print pass...")
+            self.wait(0x14, 60, verbose=False)
+            log(f"   sent in {time.time() - t:.1f}s, waiting for print pass...")
             self.hb_on = True
             try:
-                self.wait(0x18, 120)
+                self.wait(0x18, pass_timeout, verbose=False)
             except TimeoutError:
-                if n != last:
+                if flag != 0xA3:
                     raise
-                print("   (no 18 after last swath)")
-        print("done")
+                log("   (no 18 after last swath)")
+            if cancelled:
+                log("cancelled")
+                return False
+        log("done")
+        return True
 
 
 def blank_swath():
     return BLANK * BLOCKS
+
+
+def blank_color_swath():
+    import numpy as np
+    return encode_color(np.zeros((3, CROWS, CNCOL), np.uint8), True)
+
+
+def _open(src, mode):
+    """src may be a path, a file object or a PIL image."""
+    from PIL import Image
+    im = src if hasattr(src, "convert") and hasattr(src, "size") else Image.open(src)
+    if im.mode in ("RGBA", "LA", "P"):
+        im = im.convert("RGBA")
+        bg = Image.new("RGBA", im.size, (255, 255, 255, 255))
+        im = Image.alpha_composite(bg, im)
+    return im.convert(mode)
 
 
 def bar_swath(a, b):
@@ -218,7 +244,7 @@ def encode_mono(rows):
 def image_to_swaths(path, hdpi=214.0, vdpi=341.4, width_mm=None, dither=True,
                     mirror=False, flip_even=True, invert=False):
     from PIL import Image
-    im = Image.open(path).convert("L")
+    im = _open(path, "L")
     if invert:
         from PIL import ImageOps
         im = ImageOps.invert(im)
@@ -290,7 +316,7 @@ def image_to_color_swaths(path, hdpi=214.0, vdpi=305.0, width_mm=None, dither=Tr
                           lead_swath=True):
     import numpy as np
     from PIL import Image
-    im = Image.open(path).convert("RGB")
+    im = _open(path, "RGB")
     w, h = im.size
     cols = CWIDTH if width_mm is None else min(CWIDTH, round(width_mm / 25.4 * hdpi))
     nrows = max(1, round(h * cols / w * vdpi / hdpi))

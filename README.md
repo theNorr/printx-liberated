@@ -16,6 +16,7 @@ own firmware, and is documented here.
 
 | | |
 |---|---|
+| `printx_ipp.py` | **Network printer bridge**: the Print X shows up as a normal printer in Windows, Android, iOS/macOS and Linux (IPP Everywhere / AirPrint), so you can print from Word, a browser, the gallery... |
 | `printx.py` | Print PNG/JPG images in **mono or color** straight from a PC, query the printer, flash firmware over the air |
 | `patch_apsta.py` | Patch the original firmware so the printer keeps its own AP **and** joins your Wi-Fi |
 | `fetch_firmware.py` | Download Evebot's original firmware from their update server and verify it |
@@ -29,7 +30,7 @@ No Evebot files are included in this repository. The scripts download or patch y
 
 * Evebot Print X (hardware `0C`, software `03`, A4 kit `D2` - check with `printx.py info`)
 * An HP 302 / 803 / 63 cartridge, see [Ink cartridges](#ink-cartridges)
-* Python 3.9+ with `pip install pillow numpy`
+* Python 3.9+ with `pip install pillow numpy` (the bridge also uses `zeroconf` and optionally `pypdfium2`)
 * A computer that can join the printer's Wi-Fi
 
 ## Ink cartridges
@@ -116,13 +117,60 @@ python patch_apk.py PrinterX_1.2.0_8.apk PrinterX_lan_unsigned.apk --lan printx.
 Then zipalign and sign it as described at the top of the script, uninstall the original app
 and install the patched one.
 
+## 4. Use it as a normal printer (IPP Everywhere / AirPrint bridge)
+
+`printx_ipp.py` is a small print server that runs on any always-on machine on your network
+(PC, Raspberry Pi, NAS...). It looks like an IPP Everywhere / AirPrint printer to every
+device, converts each job and sends it to the Print X. No vendor app or driver is needed:
+all major operating systems ship an IPP Everywhere driver.
+
+```
+pip install pillow numpy zeroconf pypdfium2
+python printx_ipp.py --printer 192.168.1.55 --cartridge black     # or --cartridge color
+```
+
+`--printer` is the Print X address: `192.168.4.1` (default) if the machine is on the printer's
+own AP, or its LAN address after `patch_apsta.py`. `--cartridge` tells the bridge which
+cartridge is installed (the printer can't report it): a black cartridge prints everything in
+mono, a tri-color cartridge prints colour, and greyscale jobs as composite black.
+
+Add the printer:
+
+* **Windows 10/11:** *Settings > Bluetooth & devices > Printers & scanners > Add device*. It
+  appears as *Evebot Print X*. If not, choose *Add manually > Add a printer using an IP address
+  or hostname*, device type *IPP Device*, and enter `http://<bridge-ip>:8631/ipp/print`.
+  Allow Python through the firewall (private networks) when asked.
+* **Android:** it appears in the system print dialog (*Default Print Service* / Mopria).
+* **iOS / macOS:** AirPrint, appears automatically on the same network.
+* **Linux (CUPS):** `lpadmin -p printx -E -v ipp://<bridge-ip>:8631/ipp/print -m everywhere`
+
+How a job prints:
+
+* Pages are trimmed to their content (white margins removed) and stacked into one strip, so
+  a Word page with 2 lines of text costs 1-2 sweeps instead of 24.
+* Content keeps its real size if it fits the head's sweep (max 180 mm), otherwise it is
+  scaled down. `--fit` always scales to full width, `--no-trim` keeps the margins.
+* After you click *Print*, hold the Print X on the paper and sweep once per 12.5 mm strip,
+  as with the app. The bridge waits up to 5 minutes for each pass (`--pass-timeout`).
+* A status page with the job list is at `http://<bridge-ip>:8631/`.
+
+Accepted formats: PWG Raster, Apple URF, PDF (with `pypdfium2`), JPEG, PNG. The bridge passes
+the IPP Everywhere conformance tests from CUPS `ipptool` (`ipp-1.1`, `ipp-2.0`,
+`ipp-everywhere`).
+
+Useful options: `--dry-run` (accept and encode, don't print), `--save-swaths DIR` (keep the
+rendered strip and raw swaths), `--name`, `--location`, `--port`, `--no-mdns`, `-v`.
+
 ## Status
 
 * [x] Protocol, mono and color format (byte-identical to the app)
 * [x] Printing from a PC, mono and color
 * [x] AP+STA firmware patch, tested on a real printer
-* [ ] IPP Everywhere bridge so the printer shows up as a normal printer in Windows / macOS / Android
-* [ ] PDF input
+* [x] IPP Everywhere / AirPrint bridge (`printx_ipp.py`), conformance-tested with `ipptool`;
+  real-world tests with Windows / Android / iOS welcome
+* [x] PDF input (through the bridge)
+* [ ] Own open-source phone app (image preview, text/labels, share-to-print, auto-discovery)
+* [ ] Bridge as a Home Assistant add-on / on an ESP32
 * [ ] Bidirectional alignment fine tuning
 
 ## Maintenance tips
