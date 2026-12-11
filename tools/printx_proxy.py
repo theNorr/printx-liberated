@@ -1,7 +1,7 @@
 """
 printx_proxy.py - logging TCP proxy between the PrinterX app and an Evebot Print X.
 
-An app patched with `patch_apk.py --proxy-ip 192.168.4.9` connects to 192.168.4.9:8266.
+An app patched with `legacy/patch_apk.py --proxy-ip 192.168.4.9` (theNorr/printx-firmware) connects to 192.168.4.9:8266.
 Give this PC the static IP 192.168.4.9 on the EVEBOT_xxxx Wi-Fi and run:
 
     python printx_proxy.py

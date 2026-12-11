@@ -20,8 +20,8 @@ Usage:
   python printx.py bar START END [--lead 1]           black blocks START..END-1, after --lead blank swaths
   python printx.py blank [--swaths N]                only blank swaths (safe transport test)
   python printx.py print picture.png [--color] [--dry-run] [--mirror] [--width-mm 120]
-  python printx.py ota --ssid NET --pwd PASS --url http://<pc-ip>:8000/firmware.bin
-  python printx.py --host 192.168.1.55 info          (printer on your LAN after patch_apsta.py)
+  python printx.py ota ...   (prefer flash_ota.py in theNorr/printx-firmware)
+  python printx.py --host 192.168.1.55 info          (printer on your LAN after the firmware patch)
 
 See README.md and docs/ for details.
 """
