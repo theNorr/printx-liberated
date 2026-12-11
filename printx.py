@@ -144,6 +144,8 @@ class Printer:
         """Send swaths one by one. The printer prints each swath while the user sweeps
         it over the paper and answers 18 when done. `cancel()` is polled between swaths;
         when it returns True an empty last swath (A3) is sent so the job ends cleanly."""
+        if len(swaths) == 1:   # a job must end with an A3 swath
+            swaths = list(swaths) + [blank_swath() if mono else blank_color_swath()]
         log("-> 5A (ready?)")
         self.cmd(0x5A)
         self.wait(0x4A, 10, verbose=False)
