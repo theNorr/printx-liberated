@@ -17,8 +17,8 @@ documentation, and a reference implementation in Python.
 |---|---|---|
 | **printx-liberated** (this) | Overview, [protocol](docs/protocol.md), [print format](docs/image-format.md), `printx.py` reference implementation and a quick Python print bridge | working |
 | [printx-firmware](https://github.com/theNorr/printx-firmware) | Firmware patch so the printer joins your home Wi-Fi, flashed over the air. Also the legacy patch for Evebot's old app | working, tested on a real printer |
-| [printx-printer-app](https://github.com/theNorr/printx-printer-app) | The printer as a normal network printer (IPP Everywhere / AirPrint / Mopria) for Windows, macOS, Linux, Android and iOS, built on [PAPPL](https://www.msweet.org/pappl) | in development |
-| [printx-ha](https://github.com/theNorr/printx-ha) | Home Assistant add-on that runs the printer app | planned |
+| [printx-printer-app](https://github.com/theNorr/printx-printer-app) | The printer as a normal network printer (IPP Everywhere / AirPrint / Mopria) for Windows, macOS, Linux, Android and iOS, built on [PAPPL](https://www.msweet.org/pappl) | first version, Linux/WSL/container |
+| [printx-ha](https://github.com/theNorr/printx-ha) | Home Assistant add-on that runs the printer app | first version |
 | [printx-app](https://github.com/theNorr/printx-app) | Open-source phone app: image preview, text/labels, share-to-print, auto-discovery | planned |
 
 **Where to start**
@@ -134,8 +134,8 @@ rendered strip and raw swaths), `--name`, `--location`, `--port`, `--no-mdns`, `
 * [x] Printing from a PC, mono and color
 * [x] AP+STA firmware patch, tested on a real printer ([printx-firmware](https://github.com/theNorr/printx-firmware))
 * [x] Python IPP Everywhere / AirPrint bridge, conformance-tested with CUPS `ipptool`
-* [ ] [printx-printer-app](https://github.com/theNorr/printx-printer-app) (PAPPL)
-* [ ] [Home Assistant add-on](https://github.com/theNorr/printx-ha)
+* [x] [printx-printer-app](https://github.com/theNorr/printx-printer-app) (PAPPL)
+* [x] [Home Assistant add-on](https://github.com/theNorr/printx-ha)
 * [ ] [Phone app](https://github.com/theNorr/printx-app)
 * [ ] Bidirectional alignment fine tuning
 
