@@ -28,8 +28,23 @@ No Evebot files are included in this repository. The scripts download or patch y
 ## Requirements
 
 * Evebot Print X (hardware `0C`, software `03`, A4 kit `D2` - check with `printx.py info`)
+* An HP 302 / 803 / 63 cartridge, see [Ink cartridges](#ink-cartridges)
 * Python 3.9+ with `pip install pillow numpy`
 * A computer that can join the printer's Wi-Fi
+
+## Ink cartridges
+
+The Print X takes standard HP cartridges. These are confirmed to work:
+
+| Cartridge | Region |
+|---|---|
+| HP 302 | Europe |
+| HP 803 | Asia |
+| HP 63 | US |
+
+They are sold as **black** and **tri-color** (cyan/magenta/yellow) versions. Use a black
+cartridge with `printx.py print` and a tri-color cartridge with `printx.py print --color`.
+Mono data sent to a tri-color cartridge only prints thin cyan/yellow bands.
 
 ## 1. Print from your computer
 
