@@ -285,34 +285,38 @@ def image_to_swaths(path, hdpi=214.0, vdpi=341.4, width_mm=None, dither=True,
 # ---------------------------------------------------------------- A4 kit (mono)
 # Captured from the PrinterX app with the printer in its A4 kit (2026-12-18): same swath
 # format, but the kit feeds the paper by itself. Last header byte = density:
-# 0 = low: one paper feed (~14.2 mm) per swath, the app steps 168 raster rows,
-# 1 = high: half a feed per swath, the app steps 84 rows, so every area is printed twice.
-# The app rasterises at ~300 rows/inch (168 rows = one 14.2 mm feed) and ~218 columns/inch
-# (772 columns measured 90 mm).
+# 0 = low: ~14.2 mm paper feed per swath, wider than the 12.5 mm head -> white gaps,
+# 1 = high: ~7.1 mm feed per swath, every area is printed twice.
+# Measured: 772 columns = 90 mm (~218 dpi across); 168 nozzle rows = 12.5 mm (341.4 dpi).
+# The app steps 84 raster rows per swath in high mode (= 6.25 mm, not 7.1), which prints
+# every line twice, 0.85 mm apart. layout="physical" puts each nozzle row where it really
+# lands on the paper instead, so the two passes overlap exactly.
 KIT_HDPI = 218.0
-KIT_VDPI = 300.0
-KIT_STEP = {"low": 168, "high": 84}
+KIT_FEED_MM = {"low": 14.22, "high": 7.11}
 
 
-def image_to_kit_swaths(path, width_mm=None, density="high", hdpi=KIT_HDPI, vdpi=KIT_VDPI,
-                        dither=True, flip_even=True):
-    """Image -> swaths for the A4 kit, laid out like the PrinterX app does: swath n holds
-    raster rows n*step .. n*step+167."""
+def image_to_kit_swaths(path, width_mm=None, density="high", hdpi=KIT_HDPI, vdpi=341.4,
+                        dither=True, flip_even=True, layout="physical"):
+    """Image -> swaths for the A4 kit."""
     from PIL import Image
     im = _open(path, "L")
     w, h = im.size
+    if layout == "app":                  # exactly like the PrinterX app
+        vdpi, step = 300.0, {"low": 168, "high": 84}[density]
+    else:
+        step = KIT_FEED_MM[density] / 25.4 * vdpi    # raster rows per paper feed
     cols = NCOL if width_mm is None else min(NCOL, round(width_mm / 25.4 * hdpi))
     nrows = max(1, round(h * cols / w * vdpi / hdpi))
     im = im.resize((cols, nrows), Image.LANCZOS)
     bw = im.convert("1") if dither else im.point(lambda v: 255 if v >= 128 else 0, "1")
     px = bw.load()
-    step = KIT_STEP[density]
-    nsw = max(1, (nrows - 1) // step + 1)
+    nsw = max(1, int((nrows - 1) // step) + 1)
     swaths = []
     for s in range(nsw):
+        top = round(s * step)
         rows = []
         for r in range(ROWS):
-            y = s * step + r
+            y = top + r
             line = [0] * NCOL
             if y < nrows:
                 for x in range(cols):
@@ -424,6 +428,8 @@ def main():
     i.add_argument("--color", action="store_true", help="print in color (tri-color cartridge)")
     i.add_argument("--a4kit", action="store_true", help="printer sits in the A4 kit (mono)")
     i.add_argument("--density", choices=["high", "low"], default="high", help="A4 kit density")
+    i.add_argument("--kit-layout", choices=["physical", "app"], default="physical",
+                   help="A4 kit: rows where they land (physical) or like the PrinterX app")
     ap.add_argument("--host", default=HOST)
     ap.add_argument("--port", type=int, default=PORT)
     args = ap.parse_args()
@@ -434,7 +440,7 @@ def main():
                                                 not args.no_dither)
     elif args.cmd == "print" and args.a4kit:
         sw, cols, nrows = image_to_kit_swaths(args.image, args.width_mm, args.density,
-                                              dither=not args.no_dither)
+                                              dither=not args.no_dither, layout=args.kit_layout)
     elif args.cmd == "print":
         sw, cols, nrows = image_to_swaths(args.image, args.hdpi, args.vdpi, args.width_mm,
                                           not args.no_dither, args.mirror, not args.no_alternate)
