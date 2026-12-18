@@ -140,7 +140,7 @@ class Printer:
         self.hb_on = True
         return name, ver[1:].hex(" ")
 
-    def print_swaths(self, swaths, mono=True, pass_timeout=120, cancel=None, log=print):
+    def print_swaths(self, swaths, mono=True, pass_timeout=120, cancel=None, log=print, extra=0):
         """Send swaths one by one. The printer prints each swath while the user sweeps
         it over the paper and answers 18 when done. `cancel()` is polled between swaths;
         when it returns True an empty last swath (A3) is sent so the job ends cleanly."""
@@ -160,7 +160,7 @@ class Printer:
             flag = 0xA1 if n == 0 else (0xA3 if (n == last or cancelled) else 0xA2)
             log(f"-> swath {n + 1}/{len(swaths)}: {len(data)} bytes" + (" (cancel)" if cancelled else ""))
             self.hb_on = False
-            self.cmd(0x54, len(data).to_bytes(4, "big") + bytes([flag, mode, 0x00]))
+            self.cmd(0x54, len(data).to_bytes(4, "big") + bytes([flag, mode, extra]))
             self.wait(0x54, 10, verbose=False)
             t = time.time()
             self.send(data)
@@ -282,6 +282,48 @@ def image_to_swaths(path, hdpi=214.0, vdpi=341.4, width_mm=None, dither=True,
     return swaths, cols, nrows
 
 
+# ---------------------------------------------------------------- A4 kit (mono)
+# Captured from the PrinterX app with the printer in its A4 kit (2026-12-18): same swath
+# format, but the kit feeds the paper by itself. Last header byte = density:
+# 0 = low (paper feed ~14.2 mm per swath, wider than the 12.5 mm head -> white gaps),
+# 1 = high (feed ~7.1 mm, every area is printed twice -> darker, no gaps).
+# Measured: 772 columns = 90 mm (~218 dpi across), 168 nozzle rows = 12.5 mm (341.4 dpi).
+KIT_HDPI = 218.0
+KIT_FEED_MM = {"low": 14.22, "high": 7.11}
+
+
+def image_to_kit_swaths(path, width_mm=None, density="high", hdpi=KIT_HDPI, vdpi=341.4,
+                        dither=True, flip_even=True):
+    """Image -> swaths for the A4 kit. The image is rasterised at the nozzle pitch and
+    every swath takes the 168 rows that are under the head at its paper position."""
+    from PIL import Image
+    im = _open(path, "L")
+    w, h = im.size
+    cols = NCOL if width_mm is None else min(NCOL, round(width_mm / 25.4 * hdpi))
+    nrows = max(1, round(h * cols / w * vdpi / hdpi))
+    im = im.resize((cols, nrows), Image.LANCZOS)
+    bw = im.convert("1") if dither else im.point(lambda v: 255 if v >= 128 else 0, "1")
+    px = bw.load()
+    step = KIT_FEED_MM[density] / 25.4 * vdpi          # raster rows per paper feed
+    nsw = max(1, int((nrows - 1) // step) + 1)
+    swaths = []
+    for s in range(nsw):
+        top = round(s * step)
+        rows = []
+        for r in range(ROWS):
+            y = top + r
+            line = [0] * NCOL
+            if y < nrows:
+                for x in range(cols):
+                    if px[x, y] == 0:
+                        line[x] = 1
+            rows.append(line)
+        if flip_even and s % 2 == 0:
+            rows = [r[::-1] for r in rows]
+        swaths.append(encode_mono(rows))
+    return swaths, cols, nrows
+
+
 # ---------------------------------------------------------------- color encoder
 # Color swath (verified byte-exact against 42 app swaths): 1564 columns x 14 blocks,
 # 197064 bytes, mode byte 00. In each block bytes 0..7 bits 0/1/2 = Yellow/Magenta/Cyan
@@ -378,6 +420,8 @@ def main():
     i.add_argument("--no-alternate", action="store_true", help="do not reverse every other swath")
     i.add_argument("--dry-run", action="store_true", help="encode only, do not print")
     i.add_argument("--color", action="store_true", help="print in color (tri-color cartridge)")
+    i.add_argument("--a4kit", action="store_true", help="printer sits in the A4 kit (mono)")
+    i.add_argument("--density", choices=["high", "low"], default="high", help="A4 kit density")
     ap.add_argument("--host", default=HOST)
     ap.add_argument("--port", type=int, default=PORT)
     args = ap.parse_args()
@@ -386,6 +430,9 @@ def main():
         vd = args.vdpi if args.vdpi != 341.4 else 305.0
         sw, cols, nrows = image_to_color_swaths(args.image, args.hdpi, vd, args.width_mm,
                                                 not args.no_dither)
+    elif args.cmd == "print" and args.a4kit:
+        sw, cols, nrows = image_to_kit_swaths(args.image, args.width_mm, args.density,
+                                              dither=not args.no_dither)
     elif args.cmd == "print":
         sw, cols, nrows = image_to_swaths(args.image, args.hdpi, args.vdpi, args.width_mm,
                                           not args.no_dither, args.mirror, not args.no_alternate)
@@ -435,7 +482,8 @@ def main():
         if len(sw) == 1:   # always end with an A3 swath
             sw.append(encode_color(__import__("numpy").zeros((3, CROWS, CNCOL), "uint8"))
                       if color else blank_swath())
-        p.print_swaths(sw, mono=not color)
+        kit = args.cmd == "print" and args.a4kit
+        p.print_swaths(sw, mono=not color, extra=(1 if kit and args.density == "high" else 0))
     finally:
         p.close()
 
