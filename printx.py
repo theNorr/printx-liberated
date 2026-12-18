@@ -285,17 +285,19 @@ def image_to_swaths(path, hdpi=214.0, vdpi=341.4, width_mm=None, dither=True,
 # ---------------------------------------------------------------- A4 kit (mono)
 # Captured from the PrinterX app with the printer in its A4 kit (2026-12-18): same swath
 # format, but the kit feeds the paper by itself. Last header byte = density:
-# 0 = low (paper feed ~14.2 mm per swath, wider than the 12.5 mm head -> white gaps),
-# 1 = high (feed ~7.1 mm, every area is printed twice -> darker, no gaps).
-# Measured: 772 columns = 90 mm (~218 dpi across), 168 nozzle rows = 12.5 mm (341.4 dpi).
+# 0 = low: one paper feed (~14.2 mm) per swath, the app steps 168 raster rows,
+# 1 = high: half a feed per swath, the app steps 84 rows, so every area is printed twice.
+# The app rasterises at ~300 rows/inch (168 rows = one 14.2 mm feed) and ~218 columns/inch
+# (772 columns measured 90 mm).
 KIT_HDPI = 218.0
-KIT_FEED_MM = {"low": 14.22, "high": 7.11}
+KIT_VDPI = 300.0
+KIT_STEP = {"low": 168, "high": 84}
 
 
-def image_to_kit_swaths(path, width_mm=None, density="high", hdpi=KIT_HDPI, vdpi=341.4,
+def image_to_kit_swaths(path, width_mm=None, density="high", hdpi=KIT_HDPI, vdpi=KIT_VDPI,
                         dither=True, flip_even=True):
-    """Image -> swaths for the A4 kit. The image is rasterised at the nozzle pitch and
-    every swath takes the 168 rows that are under the head at its paper position."""
+    """Image -> swaths for the A4 kit, laid out like the PrinterX app does: swath n holds
+    raster rows n*step .. n*step+167."""
     from PIL import Image
     im = _open(path, "L")
     w, h = im.size
@@ -304,14 +306,13 @@ def image_to_kit_swaths(path, width_mm=None, density="high", hdpi=KIT_HDPI, vdpi
     im = im.resize((cols, nrows), Image.LANCZOS)
     bw = im.convert("1") if dither else im.point(lambda v: 255 if v >= 128 else 0, "1")
     px = bw.load()
-    step = KIT_FEED_MM[density] / 25.4 * vdpi          # raster rows per paper feed
-    nsw = max(1, int((nrows - 1) // step) + 1)
+    step = KIT_STEP[density]
+    nsw = max(1, (nrows - 1) // step + 1)
     swaths = []
     for s in range(nsw):
-        top = round(s * step)
         rows = []
         for r in range(ROWS):
-            y = top + r
+            y = s * step + r
             line = [0] * NCOL
             if y < nrows:
                 for x in range(cols):
@@ -403,6 +404,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("info")
     r = sub.add_parser("replay"); r.add_argument("files", nargs="+")
+    r.add_argument("--extra", type=int, default=0, help="last header byte (A4 kit: 1 = high density)")
     b = sub.add_parser("bar"); b.add_argument("start", type=int); b.add_argument("end", type=int)
     b.add_argument("--swaths", type=int, default=1)
     b.add_argument("--lead", type=int, default=1, help="blank swaths before the bar (app always starts blank)")
@@ -467,7 +469,9 @@ def main():
                 print(f"(no 5C reply, expected when the AP goes down: {e.__class__.__name__})")
             return
         if args.cmd == "replay":
-            sw = [blank_swath() if f.upper() == "BLANK" else open(f, "rb").read() for f in args.files]
+            import glob
+            files = [g for f in args.files for g in (sorted(glob.glob(f)) or [f])]  # Windows: no shell globbing
+            sw = [blank_swath() if f.upper() == "BLANK" else open(f, "rb").read() for f in files]
         elif args.cmd == "print":
             pass
         elif args.cmd == "bar":
@@ -483,7 +487,8 @@ def main():
             sw.append(encode_color(__import__("numpy").zeros((3, CROWS, CNCOL), "uint8"))
                       if color else blank_swath())
         kit = args.cmd == "print" and args.a4kit
-        p.print_swaths(sw, mono=not color, extra=(1 if kit and args.density == "high" else 0))
+        extra = (1 if kit and args.density == "high" else 0) if args.cmd == "print" else getattr(args, "extra", 0)
+        p.print_swaths(sw, mono=not color, extra=extra)
     finally:
         p.close()
 
