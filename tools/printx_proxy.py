@@ -4,7 +4,8 @@ printx_proxy.py - logging TCP proxy between the PrinterX app and an Evebot Print
 An app patched with `legacy/patch_apk.py --proxy-ip 192.168.4.9` (theNorr/printx-firmware) connects to 192.168.4.9:8266.
 Give this PC the static IP 192.168.4.9 on the EVEBOT_xxxx Wi-Fi and run:
 
-    python printx_proxy.py
+    python printx_proxy.py                  (printer on its own AP, 192.168.4.1)
+    python printx_proxy.py 192.168.1.55     (printer on your LAN after printx-firmware)
 
 Everything is forwarded to the printer at 192.168.4.1:8266 and logged as hex
 to printx_log_<timestamp>.txt (plus the raw bytes per direction in .bin files).
@@ -13,7 +14,8 @@ Stop with Ctrl+C.
 import socket, threading, time, datetime, sys
 
 LISTEN = ("0.0.0.0", 8266)
-PRINTER = ("192.168.4.1", 8266)
+# printer address: first argument, default the printer's own AP
+PRINTER = (sys.argv[1] if len(sys.argv) > 1 else "192.168.4.1", 8266)
 
 stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
 log = open(f"printx_log_{stamp}.txt", "w", encoding="utf-8")
