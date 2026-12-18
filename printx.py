@@ -285,18 +285,18 @@ def image_to_swaths(path, hdpi=214.0, vdpi=341.4, width_mm=None, dither=True,
 # ---------------------------------------------------------------- A4 kit (mono)
 # Captured from the PrinterX app with the printer in its A4 kit (2026-12-18): same swath
 # format, but the kit feeds the paper by itself. Last header byte = density:
-# 0 = low: ~14.2 mm paper feed per swath, wider than the 12.5 mm head -> white gaps,
-# 1 = high: ~7.1 mm feed per swath, every area is printed twice.
-# Measured: 772 columns = 90 mm (~218 dpi across); 168 nozzle rows = 12.5 mm (341.4 dpi).
-# The app steps 84 raster rows per swath in high mode (= 6.25 mm, not 7.1), which prints
-# every line twice, 0.85 mm apart. layout="physical" puts each nozzle row where it really
-# lands on the paper instead, so the two passes overlap exactly.
+# 0 = low: one paper feed per swath = 168 rows (~14.2 mm, the nozzle pitch is 1/300"),
+# 1 = high: half a feed per swath = 84 rows, so every line is printed by two passes.
+# Measured: 772 columns = 90 mm (~218 dpi across), 1748 rows = 148 mm (300 dpi).
+# layout="app" (default) is the PrinterX app's layout and prints correctly. "physical"
+# assumed a 341 dpi nozzle pitch from the handheld calibration and printed dashed lines:
+# kept only for experiments.
 KIT_HDPI = 218.0
 KIT_FEED_MM = {"low": 14.22, "high": 7.11}
 
 
 def image_to_kit_swaths(path, width_mm=None, density="high", hdpi=KIT_HDPI, vdpi=341.4,
-                        dither=True, flip_even=True, layout="physical"):
+                        dither=True, flip_even=True, layout="app"):
     """Image -> swaths for the A4 kit."""
     from PIL import Image
     im = _open(path, "L")
@@ -428,8 +428,8 @@ def main():
     i.add_argument("--color", action="store_true", help="print in color (tri-color cartridge)")
     i.add_argument("--a4kit", action="store_true", help="printer sits in the A4 kit (mono)")
     i.add_argument("--density", choices=["high", "low"], default="high", help="A4 kit density")
-    i.add_argument("--kit-layout", choices=["physical", "app"], default="physical",
-                   help="A4 kit: rows where they land (physical) or like the PrinterX app")
+    i.add_argument("--kit-layout", choices=["app", "physical"], default="app",
+                   help="A4 kit row layout (app = like the PrinterX app, recommended)")
     ap.add_argument("--host", default=HOST)
     ap.add_argument("--port", type=int, default=PORT)
     args = ap.parse_args()
