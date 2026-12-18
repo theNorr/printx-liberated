@@ -144,7 +144,8 @@ class Printer:
         """Send swaths one by one. The printer prints each swath while the user sweeps
         it over the paper and answers 18 when done. `cancel()` is polled between swaths;
         when it returns True an empty last swath (A3) is sent so the job ends cleanly."""
-        if len(swaths) == 1:   # a job must end with an A3 swath
+        padded = len(swaths) == 1
+        if padded:   # a job must end with an A3 swath
             swaths = list(swaths) + [blank_swath() if mono else blank_color_swath()]
         log("-> 5A (ready?)")
         self.cmd(0x5A)
@@ -166,8 +167,10 @@ class Printer:
             self.wait(0x14, 60, verbose=False)
             log(f"   sent in {time.time() - t:.1f}s, waiting for print pass...")
             self.hb_on = True
+            # the empty end-of-job swath needs no sweep and the printer doesn't confirm it
+            is_pad = (padded and n == last) or cancelled
             try:
-                self.wait(0x18, pass_timeout, verbose=False)
+                self.wait(0x18, 3 if is_pad else pass_timeout, verbose=False)
             except TimeoutError:
                 if flag != 0xA3:
                     raise
